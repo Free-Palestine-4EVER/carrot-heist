@@ -316,6 +316,11 @@ def build_carrot(M):
     m.levels = 1
     m.render_levels = 2
     shade_smooth(ob)
+    # bake the lying rotation into the mesh so animation can set pure yaw
+    from mathutils import Matrix
+    ob.data.transform(
+        Matrix.Rotation(math.radians(90.0), 4, 'Y'))
+    ob.rotation_euler = Euler((0, 0, 0), 'XYZ')
     return ob
 
 

@@ -12,6 +12,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: lookdev-stills
+  cancel-in-progress: false
+
 jobs:
   stills:
     runs-on: ubuntu-latest

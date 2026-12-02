@@ -11,4 +11,11 @@ pushes do fire them — see below).
   brown's face.
 - Merged to main as c9c9e95 — the merge fired the full 240-frame render
   (Render The Great Carrot Heist #5).
+- Stills race: two stills runs published to main at once; the stale one won.
+  Fixed with a concurrency group; run #8 re-rendered the stills with the
+  QC fixes — verified frame by frame: carrot lies flat on the table, white
+  sheep's grey face reads, brown hidden until 4.05 s, carrot sticks up
+  out of the wool during the "hide", the fall gag and the final
+  both-sheep-stare-at-the-carrot composition all read correctly.
+
 

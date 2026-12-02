@@ -1,22 +1,38 @@
 name: Render The Great Carrot Heist
 
 on:
-  push:
-    paths:
-      - 'RENDER_FULL'
+  pull_request:
+    types: [opened, synchronize, reopened]
   workflow_dispatch:
 
 permissions:
   contents: write
 
-env:
-  BLENDER: blender-4.2.23-linux-x64
-
 jobs:
+  gate:
+    runs-on: ubuntu-latest
+    outputs:
+      full: ${{ steps.check.outputs.full }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - id: check
+        run: |
+          if [ -f RENDER_FULL ]; then
+            echo "full=true" >> $GITHUB_OUTPUT
+          else
+            echo "full=false" >> $GITHUB_OUTPUT
+          fi
+
   project:
+    needs: gate
+    if: needs.gate.outputs.full == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main
       - name: Cache Blender
         id: cache-blender
         uses: actions/cache@v4
@@ -35,7 +51,8 @@ jobs:
             libxkbcommon0 libsm6 libice6 libgl1 libegl1 libgomp1
       - name: Build the .blend
         run: |
-          export PATH="$HOME/${{ env.BLENDER }}:$PATH"
+          export PATH="$HOME/blender-4.2.23-linux-x64:$PATH"
+          mkdir -p out
           blender -b -P blender/build.py -- --skip-render \
             --save-blend out/carrot_heist.blend
       - uses: actions/upload-artifact@v4
@@ -45,6 +62,8 @@ jobs:
           retention-days: 30
 
   frames:
+    needs: [gate, project]
+    if: needs.gate.outputs.full == 'true'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -52,6 +71,8 @@ jobs:
         shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main
       - name: Cache Blender
         id: cache-blender
         uses: actions/cache@v4
@@ -70,10 +91,11 @@ jobs:
             libxkbcommon0 libsm6 libice6 libgl1 libegl1 libgomp1
       - name: Render shard
         run: |
-          export PATH="$HOME/${{ env.BLENDER }}:$PATH"
+          export PATH="$HOME/blender-4.2.23-linux-x64:$PATH"
           START=$((1 + ${{ matrix.shard }} * 24))
           END=$((START + 23))
           echo "rendering $START..$END"
+          mkdir -p frames
           blender -b -P blender/build.py -- --start $START --end $END \
             --out frames --samples 64 --pct 100
       - uses: actions/upload-artifact@v4
@@ -87,6 +109,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main
       - uses: actions/download-artifact@v4
         with:
           pattern: frames-*
@@ -98,7 +122,6 @@ jobs:
           sudo apt-get install -y -qq ffmpeg
           pip install --quiet numpy
           ls frames | wc -l
-          ls frames | head -3
           mkdir -p out preview
           ffmpeg -y -framerate 24 -i frames/f%04d.png \
             -c:v libx264 -pix_fmt yuv420p -crf 16 -preset slow \
@@ -117,7 +140,7 @@ jobs:
             out/carrot_heist.mp4
             preview/poster.png
           retention-days: 30
-      - name: Publish
+      - name: Publish to main
         run: |
           git config user.name "carrot-heist-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -125,7 +148,7 @@ jobs:
           if git diff --cached --quiet; then echo "no change"; exit 0; fi
           git commit -m "render: The Great Carrot Heist (10s, 1920x1080, 24fps)"
           for i in 1 2 3 4; do
+            if git push origin HEAD:main; then echo pushed; break; fi
             git pull --rebase --no-edit origin main >/dev/null 2>&1 || true
-            if git push; then echo pushed; break; fi
-            sleep 5
+            sleep 6
           done

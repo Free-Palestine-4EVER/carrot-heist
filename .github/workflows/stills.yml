@@ -1,10 +1,8 @@
 name: Lookdev Stills
 
 on:
-  push:
-    paths:
-      - 'blender/**'
-      - '.github/workflows/stills.yml'
+  pull_request:
+    types: [opened, synchronize, reopened]
   workflow_dispatch:
 
 permissions:
@@ -15,6 +13,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main
 
       - name: Cache Blender
         id: cache-blender
@@ -38,11 +38,21 @@ jobs:
       - name: Render lookdev stills
         run: |
           export PATH="$HOME/blender-4.2.23-linux-x64:$PATH"
+          mkdir -p preview
           blender -b -P blender/build.py -- \
             --stills 18,62,104,150,176,214,235 \
             --out preview --samples 40 --pct 50
 
-      - name: Publish stills
+      - name: Save the .blend too
+        if: always()
+        run: |
+          export PATH="$HOME/blender-4.2.23-linux-x64:$PATH"
+          mkdir -p out
+          blender -b -P blender/build.py -- --skip-render \
+            --save-blend out/carrot_heist.blend || true
+
+      - name: Publish stills to main
+        if: always()
         run: |
           git config user.name "carrot-heist-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -50,7 +60,14 @@ jobs:
           if git diff --cached --quiet; then echo "no change"; exit 0; fi
           git commit -m "lookdev stills"
           for i in 1 2 3 4; do
+            if git push origin HEAD:main; then echo pushed; break; fi
             git pull --rebase --no-edit origin main >/dev/null 2>&1 || true
-            if git push; then echo pushed; break; fi
-            sleep 5
+            sleep 6
           done
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lookdev-stills
+          path: preview/*.png
+          retention-days: 14

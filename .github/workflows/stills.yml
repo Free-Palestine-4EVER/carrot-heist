@@ -1,6 +1,10 @@
 name: Lookdev Stills
 
 on:
+  push:
+    paths:
+      - 'blender/**'
+      - '.github/workflows/stills.yml'
   pull_request:
     types: [opened, synchronize, reopened]
   workflow_dispatch:

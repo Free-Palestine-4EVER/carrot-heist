@@ -113,6 +113,10 @@ def build_sheep(tag, cfg):
     M_white = clay_material("%s.glint" % tag, (0.97, 0.97, 0.96),
                             (1.0, 1.0, 1.0), rough=0.16, subsurf=0.0,
                             bump=0.02, spec=0.7, fingerprint=0.0)
+    M_brow = clay_material("%s.brow" % tag, cfg.get('brow', cfg['skin']),
+                           tuple(min(1.0, c * 1.25) for c in
+                                 cfg.get('brow', cfg['skin'])),
+                           rough=0.58, subsurf=0.10, bump=0.20)
     M_mouth = clay_material("%s.mouth" % tag, (0.115, 0.070, 0.072),
                             (0.150, 0.095, 0.095), rough=0.60, subsurf=0.10,
                             bump=0.24)
@@ -212,7 +216,7 @@ def build_sheep(tag, cfg):
                         0.426 - t * 0.012,
                         0.630 + math.sin(t * math.pi) * 0.010 - t * 0.004))
         bw = clay_stroke("%s_browmesh%s" % (tag, side), pts,
-                         cfg.get('brow_r', 0.011), M_skin, taper=False,
+                         cfg.get('brow_r', 0.011), M_brow, taper=False,
                          seed=seed + 9.0 + sx, jitter=0.0015)
         parent_keep(bw, piv)
 
@@ -291,9 +295,10 @@ def build_sheep(tag, cfg):
 def white_cfg():
     return dict(size=1.0, seed=1.0,
                 wool=(0.905, 0.893, 0.858), wool2=(0.968, 0.960, 0.930),
-                skin=(0.930, 0.905, 0.868), skin2=(0.960, 0.940, 0.910),
-                inner=(0.855, 0.545, 0.545), hoof=(0.520, 0.462, 0.402),
-                eye=(0.040, 0.036, 0.038), brow_r=0.010)
+                skin=(0.518, 0.472, 0.438), skin2=(0.565, 0.518, 0.482),
+                inner=(0.855, 0.545, 0.545), hoof=(0.400, 0.355, 0.310),
+                eye=(0.040, 0.036, 0.038), brow_r=0.010,
+                brow=(0.318, 0.285, 0.262))
 
 
 def brown_cfg():
@@ -301,4 +306,5 @@ def brown_cfg():
                 wool=(0.218, 0.118, 0.062), wool2=(0.290, 0.168, 0.094),
                 skin=(0.400, 0.245, 0.130), skin2=(0.455, 0.290, 0.160),
                 inner=(0.630, 0.360, 0.320), hoof=(0.180, 0.105, 0.065),
-                eye=(0.030, 0.026, 0.028), brow_r=0.014)
+                eye=(0.030, 0.026, 0.028), brow_r=0.014,
+                brow=(0.105, 0.062, 0.040))

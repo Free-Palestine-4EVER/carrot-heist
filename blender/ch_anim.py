@@ -35,12 +35,13 @@ T_RELEASE = 8.34
 BITE_POINT = Vector((-0.575, 0.02, 0.655))     # the carrot's tip
 LAND_POINT = Vector((-0.30, 0.00, TABLE_Z + 0.055))
 
-W_WALK0 = Vector((-3.05, -0.16, 0.0))
+W_WALK0 = Vector((-2.45, -0.16, 0.0))
 W_WALK1 = Vector((-1.55, -0.10, 0.0))
 W_SNEAK1 = Vector((-1.06, -0.02, 0.0))
 
-B_START = Vector((-0.15, 0.86, 0.0))
+B_START = Vector((-0.15, 0.42, 0.0))
 B_END = Vector((-1.62, 0.56, 0.0))
+B_HIDDEN_Z = -1.05
 B_YAW0 = D(132)
 B_YAW1 = D(-156)
 
@@ -411,14 +412,14 @@ def white_pose(t):
 
 def brown_pose(t):
     p = blank()
-    x, y, z = B_START.x, B_START.y, -0.62
+    x, y, z = B_START.x, B_START.y, B_HIDDEN_Z
     p['yaw'] = B_YAW0
     legs = (0.0, 0.0, 0.0, 0.0)
 
-    # ---- 4.05-4.44 rises into view from behind the table
+    # ---- 4.05-4.44 pops up from behind the table
     if t >= 4.05:
         u = ease_out(4.05, 4.44, t)
-        z = -0.62 + 0.62 * u
+        z = B_HIDDEN_Z + (-B_HIDDEN_Z) * u
         p['hpitch'] = D(-15) * math.sin(math.pi * u)
         p['browL'] = (-0.010 * u, D(14) * u)
         p['browR'] = (-0.010 * u, D(14) * u)
@@ -545,12 +546,25 @@ def brown_pose(t):
 
 # ----------------------------------------------------------------------------
 # CARROT
+#
+# Holding conventions (carrot's long axis is its local +X):
+#   * in a mouth  -- sticks forward out of the muzzle like a cigar:
+#       q = anchor_q @ Rz(+90) @ Rx(-8)
+#   * behind the back -- points up out of the wool, plainly visible:
+#       q = anchor_q @ Ry(-90)
 # ----------------------------------------------------------------------------
 
-def _anchored(mw, tilt=0.14, fwd=0.030, side=0.0):
-    q = mw.to_quaternion()
-    pos = mw.translation + (mw.to_3x3() @ Vector((side, fwd, 0.0)))
-    return pos, q @ Quaternion((0, 1, 0), tilt)
+def _held(mw, fwd=0.23):
+    q = mw.to_quaternion() @ Quaternion((0, 0, 1), D(90)) @ \
+        Quaternion((1, 0, 0), D(-8))
+    pos = mw.translation + (mw.to_3x3() @ Vector((0.0, fwd, 0.0)))
+    return pos, q
+
+
+def _back_held(mw, out=0.02):
+    q = mw.to_quaternion() @ Quaternion((0, 1, 0), -math.pi / 2)
+    pos = mw.translation + (mw.to_3x3() @ Vector((0.0, -out, out)))
+    return pos, q
 
 
 def carrot_pose(t, w_mouth, w_back, b_mouth, state):
@@ -561,36 +575,36 @@ def carrot_pose(t, w_mouth, w_back, b_mouth, state):
 
     if t < T_BITE + 0.22:
         u = smoother(seg(t, T_BITE, T_BITE + 0.22))
-        pos1, q1 = _anchored(w_mouth)
+        pos1, q1 = _held(w_mouth)
         pos = vlerp(CARROT_REST, pos1, u)
         pos.z += math.sin(math.pi * u) * 0.030
         return pos, q_table.slerp(q1, u)
 
     if t < T_HIDE0:
-        return _anchored(w_mouth)
+        return _held(w_mouth)
 
     if t < T_HIDE1:
         u = smoother(seg(t, T_HIDE0, T_HIDE1))
-        pos0, q0 = _anchored(w_mouth)
-        pos1, q1 = _anchored(w_back, tilt=-1.35, fwd=0.02)
+        pos0, q0 = _held(w_mouth)
+        pos1, q1 = _back_held(w_back)
         pos = vlerp(pos0, pos1, u)
         pos.z += math.sin(math.pi * u) * 0.09
         return pos, q0.slerp(q1, u)
 
     if t < T_GRAB:
-        return _anchored(w_back, tilt=-1.35, fwd=0.02)
+        return _back_held(w_back)
 
     if t < T_GRAB + 0.11:
         u = smoother(seg(t, T_GRAB, T_GRAB + 0.11))
-        pos0, q0 = _anchored(w_back, tilt=-1.35, fwd=0.02)
-        pos1, q1 = _anchored(b_mouth, tilt=0.5, fwd=0.03)
+        pos0, q0 = _back_held(w_back)
+        pos1, q1 = _held(b_mouth)
         return vlerp(pos0, pos1, u), q0.slerp(q1, u)
 
     if t < T_RELEASE:
-        return _anchored(b_mouth, tilt=0.5, fwd=0.03)
+        return _held(b_mouth)
 
     if not state.get('released'):
-        pos0, q0 = _anchored(b_mouth, tilt=0.5, fwd=0.03)
+        pos0, q0 = _held(b_mouth)
         T = 0.72
         vel = (LAND_POINT - pos0) / T
         vel.z += 0.5 * 6.0 * T

@@ -128,13 +128,16 @@ def setup_render(scn, samples=64, pct=100):
     vs = scn.view_settings
     try:
         vs.view_transform = 'AgX'
-        vs.look = 'AgX - Medium High Contrast'
+        try:
+            vs.look = 'AgX - Punchy'
+        except Exception:
+            vs.look = 'AgX - Medium High Contrast'
     except Exception:
         try:
             vs.view_transform = 'Filmic'
         except Exception:
             pass
-    vs.exposure = 0.35
+    vs.exposure = 0.42
     vs.gamma = 1.0
 
 

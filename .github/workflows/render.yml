@@ -1,6 +1,9 @@
 name: Render The Great Carrot Heist
 
 on:
+  push:
+    paths:
+      - 'RENDER_FULL'
   pull_request:
     types: [opened, synchronize, reopened]
   workflow_dispatch:

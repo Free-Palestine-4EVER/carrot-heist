@@ -98,10 +98,6 @@ def build_ground(M):
     me.update()
     shade_smooth(g)
     assign(g, M['grass'])
-
-    m = g.modifiers.new("sub", 'SUBSURF')
-    m.levels = 1
-    m.render_levels = 1
     return g
 
 

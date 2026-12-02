@@ -1,0 +1,131 @@
+name: Render The Great Carrot Heist
+
+on:
+  push:
+    paths:
+      - 'RENDER_FULL'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  BLENDER: blender-4.2.23-linux-x64
+
+jobs:
+  project:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Cache Blender
+        id: cache-blender
+        uses: actions/cache@v4
+        with:
+          path: ~/blender-4.2.23-linux-x64
+          key: blender-4.2.23-linux-x64
+      - name: Download Blender
+        if: steps.cache-blender.outputs.cache-hit != 'true'
+        run: |
+          curl -sSL -o /tmp/blender.tar.xz https://download.blender.org/release/Blender4.2/blender-4.2.23-linux-x64.tar.xz
+          tar -xf /tmp/blender.tar.xz -C "$HOME"
+      - name: System libraries
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libxi6 libxxf86vm1 libxfixes3 libxrender1 \
+            libxkbcommon0 libsm6 libice6 libgl1 libegl1 libgomp1
+      - name: Build the .blend
+        run: |
+          export PATH="$HOME/${{ env.BLENDER }}:$PATH"
+          blender -b -P blender/build.py -- --skip-render \
+            --save-blend out/carrot_heist.blend
+      - uses: actions/upload-artifact@v4
+        with:
+          name: carrot-heist-blend
+          path: out/carrot_heist.blend
+          retention-days: 30
+
+  frames:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Cache Blender
+        id: cache-blender
+        uses: actions/cache@v4
+        with:
+          path: ~/blender-4.2.23-linux-x64
+          key: blender-4.2.23-linux-x64
+      - name: Download Blender
+        if: steps.cache-blender.outputs.cache-hit != 'true'
+        run: |
+          curl -sSL -o /tmp/blender.tar.xz https://download.blender.org/release/Blender4.2/blender-4.2.23-linux-x64.tar.xz
+          tar -xf /tmp/blender.tar.xz -C "$HOME"
+      - name: System libraries
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libxi6 libxxf86vm1 libxfixes3 libxrender1 \
+            libxkbcommon0 libsm6 libice6 libgl1 libegl1 libgomp1
+      - name: Render shard
+        run: |
+          export PATH="$HOME/${{ env.BLENDER }}:$PATH"
+          START=$((1 + ${{ matrix.shard }} * 24))
+          END=$((START + 23))
+          echo "rendering $START..$END"
+          blender -b -P blender/build.py -- --start $START --end $END \
+            --out frames --samples 64 --pct 100
+      - uses: actions/upload-artifact@v4
+        with:
+          name: frames-${{ matrix.shard }}
+          path: frames/*.png
+          retention-days: 7
+
+  assemble:
+    needs: frames
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: frames-*
+          merge-multiple: true
+          path: frames
+      - name: Encode
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg
+          pip install --quiet numpy
+          ls frames | wc -l
+          ls frames | head -3
+          mkdir -p out preview
+          ffmpeg -y -framerate 24 -i frames/f%04d.png \
+            -c:v libx264 -pix_fmt yuv420p -crf 16 -preset slow \
+            -movflags +faststart /tmp/video.mp4
+          python tools/make_audio.py /tmp/score.wav
+          ffmpeg -y -i /tmp/video.mp4 -i /tmp/score.wav \
+            -c:v copy -c:a aac -b:a 192k -shortest out/carrot_heist.mp4
+          ffmpeg -y -i out/carrot_heist.mp4 -vf "select=eq(n\,196)" \
+            -frames:v 1 preview/poster.png
+          ffprobe -v error -show_entries format=duration,size \
+            -of default=noprint_wrappers=1 out/carrot_heist.mp4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: carrot-heist-video
+          path: |
+            out/carrot_heist.mp4
+            preview/poster.png
+          retention-days: 30
+      - name: Publish
+        run: |
+          git config user.name "carrot-heist-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add out preview
+          if git diff --cached --quiet; then echo "no change"; exit 0; fi
+          git commit -m "render: The Great Carrot Heist (10s, 1920x1080, 24fps)"
+          for i in 1 2 3 4; do
+            git pull --rebase --no-edit origin main >/dev/null 2>&1 || true
+            if git push; then echo pushed; break; fi
+            sleep 5
+          done

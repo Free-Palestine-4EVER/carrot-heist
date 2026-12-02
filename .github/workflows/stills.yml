@@ -1,0 +1,56 @@
+name: Lookdev Stills
+
+on:
+  push:
+    paths:
+      - 'blender/**'
+      - '.github/workflows/stills.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  stills:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache Blender
+        id: cache-blender
+        uses: actions/cache@v4
+        with:
+          path: ~/blender-4.2.23-linux-x64
+          key: blender-4.2.23-linux-x64
+
+      - name: Download Blender
+        if: steps.cache-blender.outputs.cache-hit != 'true'
+        run: |
+          curl -sSL -o /tmp/blender.tar.xz https://download.blender.org/release/Blender4.2/blender-4.2.23-linux-x64.tar.xz
+          tar -xf /tmp/blender.tar.xz -C "$HOME"
+
+      - name: System libraries
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libxi6 libxxf86vm1 libxfixes3 libxrender1 \
+            libxkbcommon0 libsm6 libice6 libgl1 libegl1 libgomp1
+
+      - name: Render lookdev stills
+        run: |
+          export PATH="$HOME/blender-4.2.23-linux-x64:$PATH"
+          blender -b -P blender/build.py -- \
+            --stills 18,62,104,150,176,214,235 \
+            --out preview --samples 40 --pct 50
+
+      - name: Publish stills
+        run: |
+          git config user.name "carrot-heist-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add preview
+          if git diff --cached --quiet; then echo "no change"; exit 0; fi
+          git commit -m "lookdev stills"
+          for i in 1 2 3 4; do
+            git pull --rebase --no-edit origin main >/dev/null 2>&1 || true
+            if git push; then echo pushed; break; fi
+            sleep 5
+          done
